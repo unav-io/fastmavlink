@@ -47,12 +47,31 @@ def MAVParseWarning(message):
     warnings = warnings + 1
 
 
+def parse_bool_attr(attrs, name):
+    '''Read an optional xs:boolean attribute the way pymavlink's mavparse does:
+    absent is False, and a value that is neither "true" nor "false" is an error
+    rather than a silent default.'''
+    v = attrs.get(name, False)
+    if v == 'true':
+        return True
+    if v == 'false':
+        return False
+    if not isinstance(v, bool):
+        raise MAVParseError("invalid %s value %s" % (name, v))
+    return v
+
+
 class MAVEnumEntry(object):
     '''Holds a MAVLink enum entry field.
     mavlink.enums.enum.entry'''
-    def __init__(self, name, value, line_number=0, end_marker=False, origin_file='', description=''):
+    def __init__(self, name, value, line_number=0, end_marker=False, origin_file='', description='',
+                 has_location=False, is_destination=False):
         self.name = name
         self.value = value
+        # hasLocation/isDestination are per-entry attributes in the MAV_CMD
+        # enum (see mavschema.xsd), not attributes of the enum element.
+        self.has_location = has_location
+        self.is_destination = is_destination
         self.line_number = line_number
         self.end_marker = end_marker
         self.origin_file = origin_file
@@ -461,7 +480,9 @@ class MAVParseXml(object):
                     self.enums[-1].highest_value = value
                 # append the new entry
                 self.enums[-1].entries.append(
-                    MAVEnumEntry(attrs['name'], value, p.CurrentLineNumber, origin_file=self.filename)
+                    MAVEnumEntry(attrs['name'], value, p.CurrentLineNumber, origin_file=self.filename,
+                                 has_location=parse_bool_attr(attrs, 'hasLocation'),
+                                 is_destination=parse_bool_attr(attrs, 'isDestination'))
                 )
 
             elif in_element == "mavlink.enums.enum.entry.param":
